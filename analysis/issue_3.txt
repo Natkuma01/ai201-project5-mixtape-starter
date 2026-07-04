@@ -1,0 +1,28 @@
+1. Issue number and title
+Issue 3: The same song keeps showing up twice in search
+
+2. How you reproduced it: 
+I ran the search tests using `pytest tests/test_search.py` and examined the search results structure. 
+I also inspected the SQL query generated when a user performs a search. Under relational databases 
+and some ORM query executions, calling search on songs with multiple tags generates multiple rows 
+for the same song because of the outer join on `song_tags`.
+
+3. How you found the root cause:
+I opened the file `services/search_service.py` and navigated to the `search_songs` function. 
+I saw the database query at line 25. The query included `.outerjoin(song_tags, Song.id == song_tags.c.song_id)`. 
+However, the filter condition only checks song titles and artist names, and the tags are already loaded using 
+a separate subquery as specified by the relationship in `models.py`. This outer join was completely unused 
+and redundant, which made me confident it was the specific cause of the SQL-level duplication.
+
+4. The root cause:
+The database query in `search_songs` joined the `Song` table with the `song_tags` association table using 
+an outer join. Because a single song can be associated with multiple tags, this join creates a Cartesian
+product, causing the database to return one row for each tag associated with the song. When executing the 
+query, this duplicate row generation leads to duplicate songs being loaded and returned in the search results.
+
+5. Your fix and side-effect check:
+I removed the redundant `.outerjoin(song_tags, Song.id == song_tags.c.song_id)` from the database query 
+in `services/search_service.py`. This ensures the database query only selects from the `Song` table, returning 
+each matching song exactly once. I ran the search tests again, and they all passed. I also checked that the 
+search results still successfully include the tags (which are loaded via the model's subquery relationship) 
+and that no other search features were broken.
