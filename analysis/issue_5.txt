@@ -1,0 +1,27 @@
+1. Issue number and title
+Issue 5: The last song in a playlist never shows up
+
+2. How you reproduced it: 
+I ran the automated tests with pytest using the command `pytest tests/test_playlists.py` and saw 
+that `test_playlist_returns_all_songs` and `test_playlist_returns_songs_in_order` failed. Both tests 
+were asserting on a list of 5 songs, but the service returned only 4 songs, missing the last 
+song in the sequence ("Track 5").
+
+3. How you found the root cause:
+I opened the file `services/playlist_service.py` to examine the playlist retrieval logic. I navigated 
+to the function `get_playlist_songs`. At line 66, I found the return statement `return [song.to_dict() 
+for song in songs[:-1]]`. Slicing the list using `[:-1]` always excludes the last element in Python. 
+This immediately made me confident I found the specific cause because it explicitly trims the last song 
+from the playlist results.
+
+4. The root cause:
+The database query correctly fetches all the songs associated with a playlist in ascending order by their 
+position. However, the return statement in `get_playlist_songs` contains a list slice `songs[:-1]`. This 
+python slice drops the last element of the list, preventing the last song of any playlist from being 
+returned to the user.
+
+5. Your fix and side-effect check:
+I removed the `[:-1]` slice from the return statement on line 66 of `services/playlist_service.py` so that 
+it returns the full list of queried songs `return [song.to_dict() for song in songs]`. I verified this 
+fix by running the playlist tests again, and they all passed. I also verified that other playlist functionalities 
+in the codebase were not affected by this change.
